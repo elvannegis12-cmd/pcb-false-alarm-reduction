@@ -27,7 +27,7 @@ T(x) = T0 + α · S(x)
 | Hat | Yöntem | Durum |
 | :--- | :--- | :---: |
 | **Klasik** | SIFT + RANSAC hizalama, aydınlatma normalizasyonu, histogram eşleme, fark görüntüsü, eşikleme, morfolojik açma | ✅ |
-| **YOLO** | YOLOv8s (DeepPCB), güven eşiği `c(x) = c0 + k · S(x)` | 🔄 |
+| **YOLO** | YOLOv8s (DeepPCB), güven eşiği `c(x) = c0 + k · S(x)` | ✅ |
 
 ## Öne Çıkan Sonuç
 
@@ -39,6 +39,12 @@ T(x) = T0 + α · S(x)
   <sub>İlk ön deney (tek görüntü çifti): sabit eşik 25 yanlış pozitif, <code>S(x)</code> yöntemi 4. Genelleme iddiası taşımaz; aşağıdaki çok çiftli deney bunu sınar.</sub>
 </p>
 
+**Ana bulgular**
+
+- **Klasik hat:** `S(x)` yanlış alarmı belirgin azaltır; en iyi koşul yalnız hizalama + harita (15 bozulma düzeyi ortalamasında 3.29 yanlış alarm / görüntü).
+- **YOLO:** Bu veri setinde ham girdide çok az yanlış alarm verir (0.33), ancak recall bozulmada düşer ve haritadan tutarlı bir yarar görmez.
+- **Normalizasyon:** İkilileştirilmiş görüntülerde fark haritasını doygun hâle getirir ve iki hatta da zarar verir.
+
 ## Hedeflerin Durumu
 
 Proje öneri formundaki hedeflere göre:
@@ -47,10 +53,10 @@ Proje öneri formundaki hedeflere göre:
 | :---: | :--- | :--- |
 | **H1** | Baseline hattı, %95 recall'da yanlış alarm | ✅ Tamamlandı (kalibrasyon/test ayrımlı, çok çiftli) |
 | **H2** | Kontrollü bozulma üreteci ve yanlış alarm–şiddet eğrileri | ✅ Tamamlandı (gamma etkisiz olduğu için Gauss gürültüsü kullanıldı) |
-| **H3** | Duyarlılık haritası ve bölgesel eşik | 🟡 Sobel tabanlı `S(x)` var; bozulma tabanlı `S(x)` yok |
-| **H4** | Faktöriyel değerlendirme ve HRIPCB | ⏳ Yapılmadı |
+| **H3** | Duyarlılık haritası ve bölgesel eşik | ✅ Tamamlandı (Sobel tabanlı `S(x)` ve bozulma tabanlı `S_pert` karşılaştırıldı; `S_pert` Sobel vekilinden daha iyi çıkmadı) |
+| **H4** | Faktöriyel değerlendirme ve HRIPCB | 🟡 DeepPCB'de iki hat için tamamlandı; HRIPCB yapılmadı |
 | **H5** | Teknik rapor, açık kaynak kod, README | 🔄 Devam ediyor |
-| **Ek** | YOLO hattı ile karşılaştırma | 🔄 Devam ediyor |
+| **Ek** | YOLO hattı ile karşılaştırma | ✅ Tamamlandı |
 
 ## Değerlendirme Protokolü
 
@@ -97,9 +103,69 @@ Yanlış alarm / görüntü (eşikler temiz kalibrasyonda sabit):
 Tam sonuçlar: `results/04a_degradation_geometric.json`, `results/04b_degradation_photometric.json`.
 </details>
 
-### YOLO
+### Duyarlılık haritası karşılaştırması (H3) — 30 kalibrasyon / 50 test çifti
 
-*Devam ediyor; sonuçlar eklenecek.* YOLO hattı, proje öneri formundaki H1–H5'e ek olarak, klasik hatla karşılaştırma amacıyla eklenmiştir.
+Üç yöntem aynı protokolle karşılaştırılır: sabit eşik, **Sobel tabanlı** `S(x)` ve formda tanımlanan **bozulma tabanlı** `S_pert(x)` (şablona K=8 rastgele kayma, dönme, parlaklık-kontrast ve gölge bozulması uygulanıp sahte farkların ortalaması alınır; etiketli veri gerektirmez). Değerler 15 bozulma düzeyi üzerinden:
+
+| Ön işleme | Yöntem | Yanlış alarm ort. | Yanlış alarm en kötü | Recall ort. | Recall min |
+| :--- | :--- | ---: | ---: | ---: | ---: |
+| Ham | Sabit | 44.13 | 106.94 | 1.000 | 0.997 |
+| Ham | Sobel `S(x)` | 9.11 | 70.66 | 0.947 | 0.918 |
+| Ham | `S_pert` | 8.54 | 45.92 | 0.929 | 0.892 |
+| Hizalama | Sabit | 11.90 | 15.18 | 0.995 | 0.980 |
+| Hizalama | Sobel `S(x)` | 3.29 | 6.38 | 0.959 | 0.951 |
+| Hizalama | `S_pert` | 6.67 | 8.80 | 0.963 | 0.921 |
+| Normalizasyon | Sabit | 44.55 | 111.54 | 0.998 | 0.990 |
+| Normalizasyon | Sobel `S(x)` | 12.58 | 72.60 | 0.953 | 0.938 |
+| Normalizasyon | `S_pert` | 44.42 | 112.80 | 0.998 | 0.990 |
+| Hizalama + norm. | Sabit | 32.87 | 163.42 | 0.994 | 0.974 |
+| Hizalama + norm. | Sobel `S(x)` | 25.80 | 153.88 | 0.960 | 0.941 |
+| Hizalama + norm. | `S_pert` | 32.53 | 161.76 | 0.994 | 0.974 |
+
+<details>
+<summary><b>Bulgular</b></summary>
+
+- Bozulma tabanlı harita, bu deneylerde Sobel tabanlı vekilden **daha iyi sonuç vermedi**. Hizalamada sabit eşiği azaltır (11.90 → 6.67) ama Sobel'in (3.29) gerisinde kalır.
+- Ham girdide en kötü durumda daha iyidir (45.92 / 70.66), ancak recall daha düşüktür.
+- Normalizasyonlu koşullarda `S_pert` sabit eşikten ayrışmaz. Neden: `check_saturation.py` ile ölçülen fark haritası doygundur; 5'in üzerindeki fark piksellerinin yaklaşık %94'ü ≥250'dir. Kalibrasyonda seçilen T0=53 ve α=200 ile eşik en fazla 253 olur ve doygun farkı bastıramaz. Sobel haritasında α=500 olduğundan eşik 255'in üstüne çıkabilir.
+- `S_pert` üretiminde gürültü bozulması kullanılmaz, testte kullanılır (aile dışı kontrol); kayma, dönme, parlaklık ve gölge ise hem üretimde hem testte vardır.
+
+Tam sonuçlar: `results/10a_h3_geometric.json`, `results/10b_h3_photometric.json`, `results/11_h3_summary.md`.
+</details>
+
+### YOLO ve klasik hattın karşılaştırması (ek hedef, H4 kapsamı)
+
+YOLOv8s, DeepPCB eğitim bölümüyle (850 görüntü; 150 doğrulama, 500 test) Colab T4'te en fazla 50 epoch eğitilmiştir. Klasik hatla aynı çiftler, aynı bozulmalar ve aynı protokol kullanılır; güven eşiği temiz kalibrasyonda seçilip sabit tutulur.
+
+**Temiz test kümesi (500 görüntü, Ultralytics ölçütleri):** mAP50 **0.967** · mAP50-95 0.697 · precision 0.950 · recall 0.928
+
+<p align="center">
+  <img src="results/09_classical_vs_yolo.png" alt="Klasik hat ve YOLO: 8 koşul" width="1000">
+</p>
+
+Sekiz koşulun (hizalama × normalizasyon × `S(x)` haritası) 15 bozulma düzeyi üzerindeki özeti:
+
+| Hizalama | Norm. | Harita | Klasik FP ort. | Klasik R min | YOLO FP ort. | YOLO R min |
+| :---: | :---: | :---: | ---: | ---: | ---: | ---: |
+| – | – | – | 44.13 | 0.997 | 0.33 | 0.754 |
+| – | – | ✓ | 9.11 | 0.918 | 0.45 | 0.839 |
+| ✓ | – | – | 11.90 | 0.980 | 1.41 | 0.757 |
+| ✓ | – | ✓ | 3.29 | 0.951 | 1.13 | 0.751 |
+| – | ✓ | – | 44.55 | 0.990 | 6.80 | 0.351 |
+| – | ✓ | ✓ | 12.58 | 0.938 | 6.48 | 0.351 |
+| ✓ | ✓ | – | 32.87 | 0.974 | 8.87 | 0.580 |
+| ✓ | ✓ | ✓ | 25.80 | 0.941 | 7.57 | 0.567 |
+
+<details>
+<summary><b>Bulgular</b></summary>
+
+- YOLO en az yanlış alarmı ham girdide verir (0.33); klasik hattın en iyisinden (3.29) yaklaşık on kat düşüktür. Ancak recall bozulmada düşer (en kötü 0.754, gürültü σ=10) ve klasik hat `S(x)` ile 0.95 civarında kalır.
+- `S(x)` haritası YOLO'ya tutarlı katkı sağlamaz: ham girdide 0.33 → 0.45, hizalamada 1.41 → 1.13; güven aralıkları örtüşür.
+- Normalizasyon YOLO'da yanlış alarmı artırır ve recall'u 0.35'e kadar düşürür; ön işleme, ön işlemeyle eğitilmemiş bir dedektör için zararlı olabilir (hipotez).
+- Karşılaştırma notları: YOLO 850 etiketli görüntüyle eğitilmiştir, klasik hat ve `S(x)` etiketli veri gerektirmez; Ultralytics mAP'i sınıf ve IoU temelli, yanlış alarm karşılaştırması ise gevşek kesişim kuralıyla yapılır; iki hat eşit recall'da karşılaştırılmamıştır.
+
+Tam sonuçlar: `results/06_yolo_degradation.json`, `results/07_yolo_clean_test.json`, `results/08_factorial_summary.md`.
+</details>
 
 ## Sınırlılıklar
 
@@ -107,6 +173,8 @@ Tam sonuçlar: `results/04a_degradation_geometric.json`, `results/04b_degradatio
 > - DeepPCB test görüntüleri **ikilileştirilmiştir** ve kusurların bir kısmı **yapay olarak eklenmiştir**. Deneyler, gerçek kamera görüntüsü üzerinde değil, bu açık veri kümesi üzerinde **kontrollüdür**.
 > - Gamma bozulması denenmiş, görüntülerin çoğu pikseli 0/255 olduğu için etkisiz kaldığından Gauss gürültüsü ile değiştirilmiştir.
 > - Sonuçlar tek seed ve sınırlı sayıda çifte dayanır. Fiziksel kartla gerçek çekim doğrulaması yapılmamıştır.
+> - HRIPCB üzerinde genelleme yapılmamıştır; sonuçlar yalnızca DeepPCB içindir.
+> - `S_pert` sonucu `α` ızgarasına (en çok 500) bağlı olabilir; ızgara genişletilmemiştir.
 
 ## Depo Yapısı
 
@@ -120,8 +188,13 @@ pcb-false-alarm-reduction/
 │   ├── degrade.py           # kontrollü bozulma üreteci (H2)
 │   ├── eval_degraded.py     # bozulma altında klasik hat (H2)
 │   ├── plot_degraded.py     # bozulma eğrileri
+│   ├── spert.py             # bozulma tabanlı duyarlılık haritası S_pert (H3)
+│   ├── eval_h3.py           # sabit / Sobel / S_pert karşılaştırması (H3)
+│   ├── summarize_h3.py      # H3 özet tablosu
+│   ├── check_saturation.py  # normalizasyonda fark haritası doygunluk kontrolü
 │   ├── yolo_prep.py         # DeepPCB -> YOLO biçimi
-│   └── yolo_eval.py         # bozulma altında YOLO
+│   ├── yolo_eval.py         # bozulma altında YOLO
+│   └── summarize_factorial.py  # klasik ve YOLO için 8 koşullu özet (H4)
 ├── results/                 # JSON sonuçları ve grafikler
 └── README.md
 ```
@@ -139,9 +212,17 @@ python src/eval_multi.py --n-cal 50 --n-test 100 --seed 0
 python src/eval_degraded.py --n-cal 30 --n-test 50 --seed 0 --kinds kayma_px,donme_der --out results/04a_degradation_geometric.json
 python src/eval_degraded.py --n-cal 30 --n-test 50 --seed 0 --kinds parlaklik,gurultu,golge --out results/04b_degradation_photometric.json
 python src/plot_degraded.py
+python src/eval_h3.py --n-cal 30 --n-test 50 --seed 0 --kinds kayma_px,donme_der --out results/10a_h3_geometric.json
+python src/eval_h3.py --n-cal 30 --n-test 50 --seed 0 --kinds parlaklik,gurultu,golge --out results/10b_h3_photometric.json
+python src/summarize_h3.py
+python src/check_saturation.py
 ```
 
-YOLO eğitimi Colab'da (T4 GPU) yapılır; `src/yolo_prep.py` etiketleri YOLO biçimine dönüştürür.
+YOLO eğitimi Colab'da (T4 GPU) yapılır; `src/yolo_prep.py` etiketleri YOLO biçimine dönüştürür, `src/yolo_eval.py` bozulma altında değerlendirir. Colab çıktısı `results/06_yolo_degradation.json` ve `results/07_yolo_clean_test.json` dosyalarına konur; ardından:
+
+```bash
+python src/summarize_factorial.py
+```
 
 ---
 
